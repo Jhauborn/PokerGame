@@ -7,7 +7,7 @@ import type {
   RoomView,
   ServerToClientEvents
 } from '@pokergame/shared';
-import { createPokerServer, type PokerServerBundle } from '../../index.js';
+import { createPokerServer, type PokerServerBundle } from '../../app.js';
 
 type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
