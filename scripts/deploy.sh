@@ -40,6 +40,10 @@ echo "==> [2/5] 配置 npm 国内镜像并检查 PM2..."
 npm config set registry https://registry.npmmirror.com
 if ! command -v pm2 >/dev/null 2>&1; then
   sudo npm install -g pm2 --registry=https://registry.npmmirror.com
+  NPM_BIN_DIR="$(npm prefix -g)/bin"
+  if [ -x "$NPM_BIN_DIR/pm2" ]; then
+    sudo ln -sfn "$NPM_BIN_DIR/pm2" /usr/local/bin/pm2
+  fi
 fi
 echo "    PM2 版本：$(pm2 -v)"
 
