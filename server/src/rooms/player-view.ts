@@ -30,7 +30,7 @@ export interface RoomViewSource {
  */
 export function buildRoomView(room: RoomViewSource, viewerId: string): RoomView {
   const { state } = room;
-  const revealedMap = new Map<string, Card[]>();
+  const revealedMap = new Map<string, Array<Card | null>>();
 
   if (state.phase === 'showdown' && state.showdown && !state.showdown.byFold) {
     for (const hand of state.showdown.revealedHands) {
@@ -38,6 +38,21 @@ export function buildRoomView(room: RoomViewSource, viewerId: string): RoomView 
         hand.playerId,
         hand.holeCards.map((c) => ({ ...c }))
       );
+    }
+  }
+
+  if (state.phase === 'showdown') {
+    for (const [pid, indices] of Object.entries(state.voluntarilyRevealed)) {
+      if (revealedMap.has(pid) || indices.length === 0) {
+        continue;
+      }
+      const p = state.players.find((pl) => pl.id === pid);
+      if (p && p.holeCards.length === 2) {
+        revealedMap.set(pid, [
+          indices.includes(0) ? { ...p.holeCards[0] } : null,
+          indices.includes(1) ? { ...p.holeCards[1] } : null
+        ]);
+      }
     }
   }
 
@@ -59,6 +74,7 @@ export function buildRoomView(room: RoomViewSource, viewerId: string): RoomView 
       isDealer: state.dealerSeatIndex === p.seatIndex,
       isSmallBlind: state.smallBlindSeatIndex === p.seatIndex,
       isBigBlind: state.bigBlindSeatIndex === p.seatIndex,
+      sittingOut: p.sittingOut,
       hasHoleCards: p.holeCards.length === 2,
       revealedCards,
       lastAction: p.lastAction,
@@ -73,7 +89,9 @@ export function buildRoomView(room: RoomViewSource, viewerId: string): RoomView 
       ? describeHandHint(myHoleCards, state.communityCards)
       : null;
 
-  const eligibleForNextHand = state.players.filter((p) => p.chips > 0).length;
+  const eligibleForNextHand = state.players.filter(
+    (p) => p.chips > 0 && !p.sittingOut
+  ).length;
   const canStartGame =
     viewerId === room.hostId &&
     state.phase === 'waiting' &&
@@ -93,6 +111,23 @@ export function buildRoomView(room: RoomViewSource, viewerId: string): RoomView 
     viewer !== undefined &&
     !viewerInActiveHand &&
     viewer.chips < state.config.startingChips;
+
+  const autoRevealed =
+    state.phase === 'showdown' &&
+    state.showdown !== null &&
+    !state.showdown.byFold &&
+    state.showdown.revealedHands.some((h) => h.playerId === viewerId);
+  const myRevealedIndices =
+    state.phase === 'showdown'
+      ? autoRevealed
+        ? [0, 1]
+        : [...(state.voluntarilyRevealed[viewerId] ?? [])]
+      : [];
+  const canRevealCards =
+    state.phase === 'showdown' &&
+    viewer !== undefined &&
+    viewer.holeCards.length === 2 &&
+    myRevealedIndices.length < 2;
 
   return {
     roomCode: room.roomCode,
@@ -118,6 +153,8 @@ export function buildRoomView(room: RoomViewSource, viewerId: string): RoomView 
     lastAction: state.lastAction,
     canStartGame,
     canNextHand,
-    canRebuy
+    canRebuy,
+    canRevealCards,
+    myRevealedIndices
   };
 }

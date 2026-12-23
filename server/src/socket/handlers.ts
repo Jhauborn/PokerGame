@@ -193,6 +193,63 @@ export function bindSocketHandlers(
       }
     });
 
+    socket.on('game:reveal_cards', (payload, ack) => {
+      try {
+        const { room, nickname, count } = roomManager.revealCards(
+          socket.id,
+          payload?.indices ?? []
+        );
+        ack?.({ ok: true, data: null });
+        broadcastRoomState(io, room);
+        broadcastToast(
+          io,
+          room,
+          count >= 2 ? `${nickname} 亮出了两张底牌` : `${nickname} 亮出了一张底牌`,
+          'info'
+        );
+      } catch (err) {
+        ack?.({ ok: false, error: getErrorMessage(err) });
+      }
+    });
+
+    socket.on('game:toggle_sit_out', (payload, ack) => {
+      try {
+        const { room, nickname, sittingOut } = roomManager.toggleSitOut(
+          socket.id,
+          Boolean(payload?.sittingOut)
+        );
+        ack?.({ ok: true, data: { sittingOut } });
+        broadcastRoomState(io, room);
+        broadcastToast(
+          io,
+          room,
+          sittingOut ? `${nickname} 已留座暂离（下局不发牌）` : `${nickname} 已回到牌局`,
+          'info'
+        );
+      } catch (err) {
+        ack?.({ ok: false, error: getErrorMessage(err) });
+      }
+    });
+
+    socket.on('room:kick_player', (payload, ack) => {
+      try {
+        const { room, kickedSocketId, kickedNickname } = roomManager.kickPlayer(
+          socket.id,
+          payload?.playerId ?? ''
+        );
+        ack?.({ ok: true, data: null });
+        if (kickedSocketId) {
+          io.to(kickedSocketId).emit('room:kicked', {
+            reason: '你已被房主移出房间'
+          });
+        }
+        broadcastRoomState(io, room);
+        broadcastToast(io, room, `房主已将 ${kickedNickname} 移出房间`, 'warning');
+      } catch (err) {
+        ack?.({ ok: false, error: getErrorMessage(err) });
+      }
+    });
+
     socket.on('disconnect', () => {
       const result = roomManager.handleDisconnect(socket.id);
       if (result) {

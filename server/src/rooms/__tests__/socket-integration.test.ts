@@ -254,4 +254,85 @@ describe('socket.io real-time room & reconnect integration', () => {
     expect(views.get('p1')!.handNumber).toBe(2);
     expect(views.get('p1')!.phase).toBe('preflop');
   });
+
+  it('supports voluntary card reveal on fold win, sit-out toggle, and host kick', async () => {
+    const url = await bootServer();
+    const host = await connectClient(url);
+    const guest1 = await connectClient(url);
+    const guest2 = await connectClient(url);
+
+    let hostView: RoomView | null = null;
+    let guest1View: RoomView | null = null;
+    let kickedReason: string | null = null;
+
+    host.on('room:state', (v) => {
+      hostView = v;
+    });
+    guest1.on('room:state', (v) => {
+      guest1View = v;
+    });
+    guest2.on('room:kicked', (p) => {
+      kickedReason = p.reason;
+    });
+
+    const createRes = await emitWithAck<RoomJoinData>(host, 'room:create', {
+      nickname: 'Host',
+      sessionToken: 'token-host-999999'
+    });
+    expect(createRes.ok).toBe(true);
+    if (!createRes.ok) return;
+    const roomCode = createRes.data.roomCode;
+
+    const g1Join = await emitWithAck<RoomJoinData>(guest1, 'room:join', {
+      roomCode,
+      nickname: 'Guest1',
+      sessionToken: 'token-guest1-999999'
+    });
+    const g2Join = await emitWithAck<RoomJoinData>(guest2, 'room:join', {
+      roomCode,
+      nickname: 'Guest2',
+      sessionToken: 'token-guest2-999999'
+    });
+    expect(g1Join.ok && g2Join.ok).toBe(true);
+    if (!g1Join.ok || !g2Join.ok) return;
+
+    // Guest2 toggles sit-out before start -> skipped on Hand 1
+    const sitRes = await emitWithAck<{ sittingOut: boolean }>(
+      guest2,
+      'game:toggle_sit_out',
+      { sittingOut: true }
+    );
+    expect(sitRes.ok).toBe(true);
+
+    expect((await emitWithAck<null>(host, 'game:start')).ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Host folds -> Guest1 wins by fold and voluntarily shows 1 card
+    expect(
+      (await emitWithAck<null>(host, 'game:action', { type: 'fold' })).ok
+    ).toBe(true);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(guest1View!.canRevealCards).toBe(true);
+
+    expect(
+      (await emitWithAck<null>(guest1, 'game:reveal_cards', { indices: [0] })).ok
+    ).toBe(true);
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Host sees Guest1's 1st card revealed and 2nd card still hidden (null)
+    const g1Public = hostView!.players.find((p) => p.id === g1Join.data.playerId)!;
+    expect(g1Public.revealedCards).not.toBeNull();
+    expect(g1Public.revealedCards![0]).not.toBeNull();
+    expect(g1Public.revealedCards![1]).toBeNull();
+
+    // Host kicks Guest2
+    const kickRes = await emitWithAck<null>(host, 'room:kick_player', {
+      playerId: g2Join.data.playerId
+    });
+    expect(kickRes.ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(kickedReason).toBe('你已被房主移出房间');
+    expect(hostView!.players.some((p) => p.id === g2Join.data.playerId)).toBe(false);
+  });
 });

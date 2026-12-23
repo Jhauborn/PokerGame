@@ -8,6 +8,7 @@ interface ActionBarProps {
   bigBlind: number;
   currentBet: number;
   statusMessage: string;
+  compact?: boolean;
   onAction: (action: PlayerAction) => Promise<void>;
 }
 
@@ -17,6 +18,7 @@ export function ActionBar({
   bigBlind,
   currentBet,
   statusMessage,
+  compact = false,
   onAction
 }: ActionBarProps) {
   const [raiseOpen, setRaiseOpen] = useState(false);
@@ -40,7 +42,11 @@ export function ActionBar({
 
   if (!allowed) {
     return (
-      <div className="flex min-h-[56px] items-center justify-center rounded-2xl border border-white/10 bg-slate-950/75 px-4 text-sm font-medium text-emerald-100/80 backdrop-blur-md">
+      <div
+        className={`flex items-center justify-center rounded-2xl border border-white/10 bg-slate-950/75 px-3 text-center font-medium text-emerald-100/80 backdrop-blur-md ${
+          compact ? 'min-h-[44px] text-xs' : 'min-h-[56px] text-sm'
+        }`}
+      >
         {statusMessage}
       </div>
     );
@@ -69,7 +75,6 @@ export function ActionBar({
     void submit({ type: 'allin' });
   };
 
-  // Pot-relative raise targets: currentBet + callAmount + fraction * (pot + call)
   const effectivePot = Math.max(bigBlind, potTotal + allowed.callAmount);
   const presets = [
     { label: '最小', value: allowed.minRaiseTo },
@@ -79,12 +84,17 @@ export function ActionBar({
   ];
 
   const isRaiseAllIn = allowed.canRaise && raiseTo >= allowed.maxRaiseTo;
+  const btnHeight = compact ? 'min-h-[44px] py-1.5 text-xs' : 'min-h-[50px] py-2 text-sm';
 
   return (
-    <div className="flex flex-col gap-2">
-      {/* Expandable raise slider + quick presets */}
+    <div className="relative flex flex-col gap-2">
+      {/* Expandable raise slider + quick presets (floats cleanly above in compact landscape) */}
       {allowed.canRaise && raiseOpen && (
-        <div className="rounded-2xl border border-amber-400/35 bg-slate-950/92 p-3 shadow-xl backdrop-blur-md">
+        <div
+          className={`rounded-2xl border border-amber-400/35 bg-slate-950/95 p-2.5 shadow-2xl backdrop-blur-md ${
+            compact ? 'absolute bottom-full right-0 mb-2 w-full min-w-[280px] z-30' : ''
+          }`}
+        >
           <div className="mb-2 flex items-center justify-between text-xs">
             <span className="text-slate-300">
               {currentBet === 0 ? '下注金额' : '加注至总额'}
@@ -95,14 +105,13 @@ export function ActionBar({
             </span>
           </div>
 
-          {/* Preset pills */}
-          <div className="mb-2.5 grid grid-cols-5 gap-1.5">
+          <div className="mb-2 grid grid-cols-5 gap-1">
             {presets.map((p) => (
               <button
                 key={p.label}
                 type="button"
                 onClick={() => setRaiseTo(p.value)}
-                className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                className={`rounded-lg py-1 text-[11px] font-semibold transition ${
                   raiseTo === p.value
                     ? 'bg-amber-400 text-slate-950'
                     : 'bg-slate-800 text-slate-200 active:bg-slate-700'
@@ -114,22 +123,21 @@ export function ActionBar({
             <button
               type="button"
               onClick={() => setRaiseTo(allowed.maxRaiseTo)}
-              className={`rounded-lg py-1.5 text-xs font-bold transition ${
+              className={`rounded-lg py-1 text-[11px] font-bold transition ${
                 isRaiseAllIn
                   ? 'bg-rose-500 text-white'
-                  : 'bg-rose-950/80 text-rose-300 border border-rose-500/40'
+                  : 'border border-rose-500/40 bg-rose-950/80 text-rose-300'
               }`}
             >
               All-in
             </button>
           </div>
 
-          {/* Slider + +/- steppers */}
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setRaiseTo((v) => clampRaise(v - bigBlind))}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-slate-200 active:bg-slate-700"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-slate-200 active:bg-slate-700"
               aria-label="减少加注"
             >
               <Minus className="h-4 w-4" />
@@ -146,7 +154,7 @@ export function ActionBar({
             <button
               type="button"
               onClick={() => setRaiseTo((v) => clampRaise(v + bigBlind))}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-slate-200 active:bg-slate-700"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-slate-200 active:bg-slate-700"
               aria-label="增加加注"
             >
               <Plus className="h-4 w-4" />
@@ -155,25 +163,23 @@ export function ActionBar({
         </div>
       )}
 
-      {/* Primary single-thumb action buttons */}
+      {/* Primary action buttons */}
       <div className="grid grid-cols-3 gap-2">
-        {/* Fold */}
         <button
           type="button"
           disabled={submitting}
           onClick={() => void submit({ type: 'fold' })}
-          className="flex min-h-[50px] flex-col items-center justify-center rounded-2xl border border-rose-500/40 bg-rose-950/80 px-2 py-2 text-sm font-bold text-rose-200 shadow active:scale-[0.98] disabled:opacity-50"
+          className={`flex flex-col items-center justify-center rounded-2xl border border-rose-500/40 bg-rose-950/80 px-2 font-bold text-rose-200 shadow active:scale-[0.98] disabled:opacity-50 ${btnHeight}`}
         >
           <span>弃牌</span>
         </button>
 
-        {/* Check or Call */}
         {allowed.canCheck ? (
           <button
             type="button"
             disabled={submitting}
             onClick={() => void submit({ type: 'check' })}
-            className="flex min-h-[50px] flex-col items-center justify-center rounded-2xl border border-emerald-400/50 bg-emerald-600 px-2 py-2 text-sm font-bold text-white shadow-lg shadow-emerald-900/40 active:scale-[0.98] disabled:opacity-50"
+            className={`flex flex-col items-center justify-center rounded-2xl border border-emerald-400/50 bg-emerald-600 px-2 font-bold text-white shadow-lg shadow-emerald-900/40 active:scale-[0.98] disabled:opacity-50 ${btnHeight}`}
           >
             <span>过牌</span>
           </button>
@@ -182,16 +188,15 @@ export function ActionBar({
             type="button"
             disabled={submitting || !allowed.canCall}
             onClick={() => void submit({ type: 'call' })}
-            className="flex min-h-[50px] flex-col items-center justify-center rounded-2xl border border-sky-400/50 bg-sky-600 px-2 py-2 text-sm font-bold text-white shadow-lg shadow-sky-900/40 active:scale-[0.98] disabled:opacity-50"
+            className={`flex flex-col items-center justify-center rounded-2xl border border-sky-400/50 bg-sky-600 px-2 font-bold text-white shadow-lg shadow-sky-900/40 active:scale-[0.98] disabled:opacity-50 ${btnHeight}`}
           >
             <span>跟注</span>
-            <span className="font-mono text-xs font-semibold tabular-nums text-sky-100">
+            <span className="font-mono text-[11px] font-semibold tabular-nums text-sky-100">
               {allowed.callAmount.toLocaleString()}
             </span>
           </button>
         )}
 
-        {/* Raise / Confirm Raise / All-in (with anti-misclick arming) */}
         {allowed.canRaise ? (
           raiseOpen ? (
             <button
@@ -202,7 +207,7 @@ export function ActionBar({
                   ? handleAllInClick()
                   : void submit({ type: 'raise', amount: raiseTo })
               }
-              className={`flex min-h-[50px] flex-col items-center justify-center rounded-2xl border px-2 py-2 text-sm font-bold shadow-lg active:scale-[0.98] disabled:opacity-50 ${
+              className={`flex flex-col items-center justify-center rounded-2xl border px-2 font-bold shadow-lg active:scale-[0.98] disabled:opacity-50 ${btnHeight} ${
                 isRaiseAllIn
                   ? allInArmed
                     ? 'border-rose-300 bg-rose-600 text-white animate-pulse'
@@ -219,7 +224,7 @@ export function ActionBar({
                     ? '确认下注'
                     : '确认加注'}
               </span>
-              <span className="font-mono text-xs font-bold tabular-nums">
+              <span className="font-mono text-[11px] font-bold tabular-nums">
                 {raiseTo.toLocaleString()}
               </span>
             </button>
@@ -228,10 +233,10 @@ export function ActionBar({
               type="button"
               disabled={submitting}
               onClick={() => setRaiseOpen(true)}
-              className="flex min-h-[50px] flex-col items-center justify-center rounded-2xl border border-amber-300/60 bg-amber-500 px-2 py-2 text-sm font-bold text-slate-950 shadow-lg active:scale-[0.98] disabled:opacity-50"
+              className={`flex flex-col items-center justify-center rounded-2xl border border-amber-300/60 bg-amber-500 px-2 font-bold text-slate-950 shadow-lg active:scale-[0.98] disabled:opacity-50 ${btnHeight}`}
             >
               <span>{currentBet === 0 ? '下注' : '加注'}</span>
-              <span className="font-mono text-[11px] font-semibold tabular-nums opacity-85">
+              <span className="font-mono text-[10px] font-semibold tabular-nums opacity-85">
                 ≥ {allowed.minRaiseTo.toLocaleString()}
               </span>
             </button>
@@ -241,19 +246,21 @@ export function ActionBar({
             type="button"
             disabled={submitting}
             onClick={handleAllInClick}
-            className={`flex min-h-[50px] flex-col items-center justify-center rounded-2xl border px-2 py-2 text-sm font-bold text-white shadow-lg active:scale-[0.98] disabled:opacity-50 ${
+            className={`flex flex-col items-center justify-center rounded-2xl border px-2 font-bold text-white shadow-lg active:scale-[0.98] disabled:opacity-50 ${btnHeight} ${
               allInArmed
                 ? 'border-rose-200 bg-rose-600 animate-pulse'
                 : 'border-rose-400/60 bg-rose-700/90'
             }`}
           >
             <span>{allInArmed ? '再次点击确认' : 'ALL-IN'}</span>
-            <span className="font-mono text-xs tabular-nums">
+            <span className="font-mono text-[11px] tabular-nums">
               {allowed.allInTo.toLocaleString()}
             </span>
           </button>
         ) : (
-          <div className="flex min-h-[50px] items-center justify-center rounded-2xl border border-white/10 bg-slate-900/60 text-xs text-slate-500">
+          <div
+            className={`flex items-center justify-center rounded-2xl border border-white/10 bg-slate-900/60 text-xs text-slate-500 ${btnHeight}`}
+          >
             不可加注
           </div>
         )}

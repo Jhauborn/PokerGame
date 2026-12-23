@@ -97,10 +97,15 @@ export interface PublicPlayer {
   isDealer: boolean;
   isSmallBlind: boolean;
   isBigBlind: boolean;
+  /** True when the player opted to sit out upcoming hands */
+  sittingOut: boolean;
   /** True when the player holds 2 hole cards (used to render card backs for opponents) */
   hasHoleCards: boolean;
-  /** Populated only at showdown for revealed hands (or never leaked pre-showdown) */
-  revealedCards: Card[] | null;
+  /**
+   * Populated at showdown for revealed hands, or when a player voluntarily shows 1 or 2 cards.
+   * Individual entries may be null when only one of the two cards is revealed.
+   */
+  revealedCards: Array<Card | null> | null;
   lastAction: ActionType | null;
   lastActionAmount: number | null;
 }
@@ -133,4 +138,8 @@ export interface RoomView {
   canStartGame: boolean;
   canNextHand: boolean;
   canRebuy: boolean;
+  /** True at showdown when viewer still has unrevealed hole cards they may optionally show */
+  canRevealCards: boolean;
+  /** Card indices (0 and/or 1) the viewer has already revealed at showdown */
+  myRevealedIndices: number[];
 }

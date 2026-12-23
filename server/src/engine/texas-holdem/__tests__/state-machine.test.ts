@@ -7,7 +7,9 @@ import {
   getPotTotal,
   rebuyPlayer,
   removePlayer,
+  revealHoleCards,
   seatPlayer,
+  setPlayerSittingOut,
   startHand
 } from '../state-machine.js';
 
@@ -189,5 +191,43 @@ describe('texas-holdem state machine', () => {
     expect(state.phase).toBe('showdown');
     expect(state.showdown?.totalWonByPlayer['p3']).toBe(130);
     expect(state.players.find((p) => p.id === 'p3')?.chips).toBe(1110);
+  });
+
+  it('skips sitting-out players on next hand and supports voluntary 1-card or 2-card reveal at showdown', () => {
+    let state = createInitialTableState({
+      startingChips: 1000,
+      smallBlind: 10,
+      bigBlind: 20
+    });
+    state = seatPlayer(state, { id: 'p1', nickname: 'A', seatIndex: 0 });
+    state = seatPlayer(state, { id: 'p2', nickname: 'B', seatIndex: 1 });
+    state = seatPlayer(state, { id: 'p3', nickname: 'C', seatIndex: 2 });
+
+    // p3 sits out before hand starts
+    state = setPlayerSittingOut(state, 'p3', true);
+    state = startHand(state);
+
+    const p3 = state.players.find((p) => p.id === 'p3')!;
+    expect(p3.status).toBe('waiting');
+    expect(p3.holeCards).toHaveLength(0);
+    // Heads-up between p1 and p2
+    expect(state.actingPlayerId).toBe('p1');
+
+    // Cannot reveal before showdown
+    expect(() => revealHoleCards(state, 'p2', [0])).toThrow();
+
+    // p1 folds -> p2 wins by fold and voluntarily shows card 0, then card 1
+    state = applyAction(state, 'p1', { type: 'fold' });
+    expect(state.phase).toBe('showdown');
+    state = revealHoleCards(state, 'p2', [0]);
+    expect(state.voluntarilyRevealed['p2']).toEqual([0]);
+    state = revealHoleCards(state, 'p2', [1]);
+    expect(state.voluntarilyRevealed['p2']).toEqual([0, 1]);
+
+    // p3 returns for hand 2 and gets dealt cards
+    state = setPlayerSittingOut(state, 'p3', false);
+    state = startHand(state);
+    expect(state.players.find((p) => p.id === 'p3')?.holeCards).toHaveLength(2);
+    expect(state.voluntarilyRevealed).toEqual({});
   });
 });

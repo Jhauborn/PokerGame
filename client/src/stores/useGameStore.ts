@@ -117,12 +117,20 @@ export function useGameStore() {
       pushToast(payload.message, 'warning');
     };
 
+    const handleKicked = (payload: { reason: string }) => {
+      setRoomView(null);
+      updateStoredSession({ lastRoomCode: null });
+      syncRoomCodeToUrl(null);
+      pushToast(payload.reason || '你已被房主移出房间', 'warning');
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('connect_error', handleConnectError);
     socket.on('room:state', handleRoomState);
     socket.on('room:toast', handleToast);
     socket.on('room:error', handleError);
+    socket.on('room:kicked', handleKicked);
 
     if (socket.connected) {
       handleConnect();
@@ -135,8 +143,9 @@ export function useGameStore() {
       socket.off('room:state', handleRoomState);
       socket.off('room:toast', handleToast);
       socket.off('room:error', handleError);
+      socket.off('room:kicked', handleKicked);
     };
-  }, [attemptReconnect, pushToast]);
+  }, [attemptReconnect, pushToast, updateStoredSession]);
 
   const createRoom = useCallback(
     async (nickname: string, config?: Partial<RoomConfig>): Promise<string | null> => {
@@ -244,6 +253,38 @@ export function useGameStore() {
     [pushToast]
   );
 
+  const revealCards = useCallback(
+    async (indices: number[]) => {
+      const res = await emitWithAck<null>('game:reveal_cards', { indices });
+      if (!res.ok) {
+        pushToast(res.error, 'warning');
+      }
+    },
+    [pushToast]
+  );
+
+  const toggleSitOut = useCallback(
+    async (sittingOut: boolean) => {
+      const res = await emitWithAck<{ sittingOut: boolean }>('game:toggle_sit_out', {
+        sittingOut
+      });
+      if (!res.ok) {
+        pushToast(res.error, 'warning');
+      }
+    },
+    [pushToast]
+  );
+
+  const kickPlayer = useCallback(
+    async (playerId: string) => {
+      const res = await emitWithAck<null>('room:kick_player', { playerId });
+      if (!res.ok) {
+        pushToast(res.error, 'warning');
+      }
+    },
+    [pushToast]
+  );
+
   return {
     session,
     connectionStatus,
@@ -259,6 +300,9 @@ export function useGameStore() {
     startGame,
     nextHand,
     sendAction,
-    rebuy
+    rebuy,
+    revealCards,
+    toggleSitOut,
+    kickPlayer
   };
 }

@@ -11,7 +11,9 @@ import {
   getAllowedActions,
   rebuyPlayer,
   removePlayer,
+  revealHoleCards,
   seatPlayer,
+  setPlayerSittingOut,
   startHand,
   type TexasHoldemState
 } from '../engine/texas-holdem/index.js';
@@ -526,6 +528,69 @@ export class RoomManager {
       playerId,
       nickname: before.nickname,
       chips: after?.chips ?? before.chips
+    };
+  }
+
+  toggleSitOut(
+    socketId: string,
+    sittingOut: boolean
+  ): { room: RoomRecord; nickname: string; sittingOut: boolean } {
+    const { room, playerId } = this.requireRoomAndPlayer(socketId);
+    const player = room.state.players.find((p) => p.id === playerId);
+    if (!player) {
+      throw new Error('玩家不在房间中');
+    }
+    room.state = setPlayerSittingOut(room.state, playerId, sittingOut);
+    room.lastActivityAt = Date.now();
+    return { room, nickname: player.nickname, sittingOut };
+  }
+
+  revealCards(
+    socketId: string,
+    indices: readonly number[]
+  ): { room: RoomRecord; nickname: string; count: number } {
+    const { room, playerId } = this.requireRoomAndPlayer(socketId);
+    const player = room.state.players.find((p) => p.id === playerId);
+    if (!player) {
+      throw new Error('玩家不在房间中');
+    }
+    room.state = revealHoleCards(room.state, playerId, indices);
+    room.lastActivityAt = Date.now();
+    const count = room.state.voluntarilyRevealed[playerId]?.length ?? indices.length;
+    return { room, nickname: player.nickname, count };
+  }
+
+  kickPlayer(
+    socketId: string,
+    targetPlayerId: string
+  ): { room: RoomRecord; kickedSocketId: string | null; kickedNickname: string } {
+    const { room, playerId } = this.requireRoomAndPlayer(socketId);
+    if (room.hostId !== playerId) {
+      throw new Error('仅房主可以移出玩家');
+    }
+    if (targetPlayerId === playerId) {
+      throw new Error('不能移出自己，如需离开请点击退出房间');
+    }
+    const target = room.state.players.find((p) => p.id === targetPlayerId);
+    if (!target) {
+      throw new Error('目标玩家不在房间中');
+    }
+
+    const targetSession = room.sessions.get(targetPlayerId);
+    const kickedSocketId = targetSession?.socketId ?? null;
+    if (kickedSocketId) {
+      this.socketMembership.delete(kickedSocketId);
+    }
+
+    room.state = removePlayer(room.state, targetPlayerId);
+    room.sessions.delete(targetPlayerId);
+    room.lastActivityAt = Date.now();
+    this.refreshActionTimer(room);
+
+    return {
+      room,
+      kickedSocketId,
+      kickedNickname: target.nickname
     };
   }
 

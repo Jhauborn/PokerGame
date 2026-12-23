@@ -26,6 +26,7 @@ export interface EnginePlayer {
   totalContribution: number;
   totalBuyIn: number;
   status: PlayerStatus;
+  sittingOut: boolean;
   holeCards: Card[];
   lastActedRaiseEpoch: number;
   lastAction: ActionType | null;
@@ -53,6 +54,8 @@ export interface TexasHoldemState {
   actingPlayerId: string | null;
   lastAction: LastActionInfo | null;
   showdown: ShowdownResult | null;
+  /** Map of playerId -> card indices (0 and/or 1) voluntarily shown at showdown */
+  voluntarilyRevealed: Record<string, number[]>;
 }
 
 export interface StartHandOptions {
@@ -80,7 +83,8 @@ export function createInitialTableState(
     bigBlindSeatIndex: null,
     actingPlayerId: null,
     lastAction: null,
-    showdown: null
+    showdown: null,
+    voluntarilyRevealed: {}
   };
 }
 
@@ -111,7 +115,10 @@ function cloneState(state: TexasHoldemState): TexasHoldemState {
           totalWonByPlayer: { ...state.showdown.totalWonByPlayer },
           winnerIds: [...state.showdown.winnerIds]
         }
-      : null
+      : null,
+    voluntarilyRevealed: Object.fromEntries(
+      Object.entries(state.voluntarilyRevealed).map(([k, v]) => [k, [...v]])
+    )
   };
 }
 
@@ -170,6 +177,7 @@ export function seatPlayer(
     totalContribution: 0,
     totalBuyIn: startingChips,
     status: startingChips > 0 ? 'waiting' : 'busted',
+    sittingOut: false,
     holeCards: [],
     lastActedRaiseEpoch: -1,
     lastAction: null,
@@ -513,16 +521,18 @@ export function startHand(
     player.lastAction = null;
     player.lastActionAmount = null;
 
-    if (player.chips > 0) {
+    if (player.chips > 0 && !player.sittingOut) {
       player.status = 'active';
       eligible.push(player);
-    } else {
+    } else if (player.chips === 0) {
       player.status = 'busted';
+    } else {
+      player.status = 'waiting';
     }
   }
 
   if (eligible.length < 2) {
-    throw new Error('At least 2 players with chips are required to start a hand');
+    throw new Error('至少需要 2 位未暂离且有筹码的玩家才能开始牌局');
   }
 
   const sortedEligible = getPlayersSortedBySeat(eligible);
@@ -561,6 +571,7 @@ export function startHand(
   next.deadContributors = [];
   next.communityCards = [];
   next.showdown = null;
+  next.voluntarilyRevealed = {};
   next.lastAction = null;
   next.dealerSeatIndex = dealerPlayer.seatIndex;
   next.smallBlindSeatIndex = sbPlayer.seatIndex;
@@ -804,4 +815,47 @@ export function removePlayer(
   }
 
   return working;
+}
+
+export function setPlayerSittingOut(
+  state: TexasHoldemState,
+  playerId: string,
+  sittingOut: boolean
+): TexasHoldemState {
+  const next = cloneState(state);
+  const player = next.players.find((p) => p.id === playerId);
+  if (!player) {
+    throw new Error('Player not found');
+  }
+  player.sittingOut = sittingOut;
+  return next;
+}
+
+export function revealHoleCards(
+  state: TexasHoldemState,
+  playerId: string,
+  indices: readonly number[]
+): TexasHoldemState {
+  if (state.phase !== 'showdown') {
+    throw new Error('仅可在结算阶段亮牌');
+  }
+  const next = cloneState(state);
+  const player = next.players.find((p) => p.id === playerId);
+  if (!player || player.holeCards.length !== 2) {
+    throw new Error('当前没有可亮出的底牌');
+  }
+
+  const validIndices = Array.from(
+    new Set(indices.filter((i) => i === 0 || i === 1))
+  ).sort((a, b) => a - b);
+  if (validIndices.length === 0) {
+    throw new Error('请选择要亮出的底牌');
+  }
+
+  const existing = next.voluntarilyRevealed[playerId] ?? [];
+  next.voluntarilyRevealed[playerId] = Array.from(
+    new Set([...existing, ...validIndices])
+  ).sort((a, b) => a - b);
+
+  return next;
 }
